@@ -1,56 +1,98 @@
-
 package pe.edu.vallegrande.quality.service;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
 import pe.edu.vallegrande.quality.model.User;
 import pe.edu.vallegrande.quality.repository.UserRepository;
+
 import java.util.*;
 
+@Service
 public class UserService {
 
-    // Inyección por campo (mala práctica) y sin @Service.
-    public UserRepository repo = new UserRepository();
+    private static final Logger logger = LoggerFactory.getLogger(UserService.class);
+    
+    private final UserRepository userRepository;
 
-    public List<User> getAll(){
-        List<User> data = repo.getUsers();
-        if(data == null){ // chequeo innecesario
+    @Autowired
+    public UserService(UserRepository userRepository) {
+        this.userRepository = userRepository;
+    }
+
+    public List<User> getAllUsers() {
+        logger.info("Getting all users from repository");
+        List<User> users = userRepository.getAllUsers();
+        return sortUsersByName(users);
+    }
+
+    public User createUser(User user) {
+        if (user == null) {
+            throw new IllegalArgumentException("User cannot be null");
+        }
+        
+        validateUser(user);
+        
+        if (user.getId() == null || user.getId().isEmpty()) {
+            user.setId(UUID.randomUUID().toString());
+        }
+        
+        logger.info("Saving user with ID: {}", user.getId());
+        return userRepository.saveUser(user);
+    }
+
+    public Optional<User> findUserById(String id) {
+        if (id == null || id.trim().isEmpty()) {
+            throw new IllegalArgumentException("User ID cannot be null or empty");
+        }
+        
+        logger.info("Finding user by ID: {}", id);
+        return userRepository.findById(id);
+    }
+
+    public boolean deleteUser(String id) {
+        if (id == null || id.trim().isEmpty()) {
+            throw new IllegalArgumentException("User ID cannot be null or empty");
+        }
+        
+        logger.info("Deleting user with ID: {}", id);
+        return userRepository.deleteUser(id);
+    }
+
+    private void validateUser(User user) {
+        if (user.getName() == null || user.getName().trim().isEmpty()) {
+            throw new IllegalArgumentException("User name is required");
+        }
+        
+        if (user.getEmail() == null || user.getEmail().trim().isEmpty()) {
+            throw new IllegalArgumentException("User email is required");
+        }
+        
+        if (!isValidEmail(user.getEmail())) {
+            throw new IllegalArgumentException("Invalid email format");
+        }
+        
+        if (user.getAge() == null || user.getAge() < 0) {
+            throw new IllegalArgumentException("Valid age is required");
+        }
+    }
+
+    private boolean isValidEmail(String email) {
+        return email != null && email.contains("@") && email.contains(".");
+    }
+
+    private List<User> sortUsersByName(List<User> users) {
+        if (users == null || users.isEmpty()) {
             return new ArrayList<>();
         }
-        // Duplicación de lógica: ordenamiento manual aquí
-        Collections.sort(data, (a,b) -> a.name != null ? a.name.compareToIgnoreCase(b.name) : -1);
-        return data;
-    }
-
-    public User create(User u){
-        if(u == null){
-            throw new RuntimeException("user is null"); // excepciones genéricas
-        }
-        // Validaciones manuales repetidas
-        if(u.name == null || u.name.trim().equals("")){
-            throw new RuntimeException("name required");
-        }
-        if(u.email == null || !u.email.contains("@")){
-            throw new RuntimeException("email invalid");
-        }
-        if(u.age == null){
-            u.age = 0; // valor mágico
-        }
-        if(u.id == null || u.id.isEmpty()){
-            u.id = UUID.randomUUID().toString();
-        }
-        return repo.save(u);
-    }
-
-    public Optional<User> find(String id){
-        return repo.findById(id);
-    }
-
-    public boolean remove(String id){
-        return repo.delete(id);
-    }
-
-    // Utilidad duplicada que debería extraerse o usarse de forma consistente
-    public List<User> sortByName(List<User> users){
-        Collections.sort(users, (x,y) -> x.name.compareToIgnoreCase(y.name));
+        
+        users.sort((user1, user2) -> {
+            if (user1.getName() == null) return 1;
+            if (user2.getName() == null) return -1;
+            return user1.getName().compareToIgnoreCase(user2.getName());
+        });
+        
         return users;
     }
 }

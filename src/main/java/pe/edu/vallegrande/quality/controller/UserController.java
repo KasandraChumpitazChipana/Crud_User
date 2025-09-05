@@ -1,68 +1,65 @@
-
 package pe.edu.vallegrande.quality.controller;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import pe.edu.vallegrande.quality.model.User;
 import pe.edu.vallegrande.quality.service.UserService;
 
 import java.util.*;
 
-// Falta @RestControllerAdvice para errores, rutas inconsistentes, nombres poco claros
 @RestController
+@RequestMapping("/api/users")
 public class UserController {
 
-    // Inyección por campo (mala práctica).
-    @SuppressWarnings("all")
-    public UserService service = new UserService();
+    private static final Logger logger = LoggerFactory.getLogger(UserController.class);
+    
+    private final UserService userService;
 
-    @GetMapping("/listAll")
-    public List<User> a(){
-        // Lógica de presentación mezclada con negocio
-        System.out.println("Getting users..."); // mala práctica de logging
-        List<User> users = service.getAll();
-        if(users == null){
-            users = new ArrayList<>();
-        }
-        // Validación innecesaria y duplicada
-        if(users.size() == 0){
-            return users;
-        }
-        return users;
+    @Autowired
+    public UserController(UserService userService) {
+        this.userService = userService;
     }
 
-    @PostMapping("/createUserNow")
-    public Object b(@RequestBody Map payload){
-        // Validaciones dentro del controller, tipos sin genéricos
-        String name = (String) payload.get("name");
-        String email = (String) payload.get("email");
-        Integer age = payload.get("age") == null ? null : (Integer) payload.get("age");
-        if(name == null || name.equals("")){
-            return "name is required"; // Respuesta no tipada
-        }
-        User u = new User(null, name, email, age);
-        try{
-            return service.create(u);
-        }catch(Exception e){
-            e.printStackTrace(); // mala práctica
-            return e.getMessage();
+    @GetMapping
+    public ResponseEntity<List<User>> getAllUsers() {
+        logger.info("Fetching all users");
+        List<User> users = userService.getAllUsers();
+        return ResponseEntity.ok(users);
+    }
+
+    @PostMapping
+    public ResponseEntity<Object> createUser(@RequestBody User user) {
+        logger.info("Creating new user with name: {}", user.getName());
+        try {
+            User createdUser = userService.createUser(user);
+            return ResponseEntity.status(HttpStatus.CREATED).body(createdUser);
+        } catch (Exception e) {
+            logger.error("Error creating user: {}", e.getMessage());
+            return ResponseEntity.badRequest().body("Error creating user: " + e.getMessage());
         }
     }
 
-    @GetMapping("/user/{id}")
-    public Object getOne(@PathVariable String id){
-        Optional<User> u = service.find(id);
-        if(u.isPresent()){
-            return u.get();
+    @GetMapping("/{id}")
+    public ResponseEntity<Object> getUserById(@PathVariable String id) {
+        logger.info("Fetching user with ID: {}", id);
+        Optional<User> user = userService.findUserById(id);
+        if (user.isPresent()) {
+            return ResponseEntity.ok(user.get());
         }
-        return "not found";
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body("User not found");
     }
 
-    @DeleteMapping("/del/{id}")
-    public String delete(@PathVariable("id") String identifier){
-        boolean ok = service.remove(identifier);
-        if(ok){
-            return "ok";
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Object> deleteUser(@PathVariable String id) {
+        logger.info("Deleting user with ID: {}", id);
+        boolean deleted = userService.deleteUser(id);
+        if (deleted) {
+            return ResponseEntity.ok("User deleted successfully");
         }
-        return "fail";
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body("User not found");
     }
 }
